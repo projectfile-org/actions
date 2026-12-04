@@ -131,6 +131,9 @@ if [ "${M6E_BUILDAH_HEAL:-Y}" != "N" ] && [ "${buildah_layers}" = "true" ]; then
   img_env="$(buildah inspect --type image --format '{{range .OCIv1.Config.Env}}{{println .}}{{end}}' "${image}" 2>/dev/null || true)"
   b19_home="$(printf '%s\n' "${img_env}" | sed -n 's/^B19_HOME=//p' | head -1)"
   b19_uid="$(printf '%s\n' "${img_env}" | sed -n 's/^B19_UID=//p' | head -1)"
+  # Strict paths keep the modes their image set; the posture test exempts them too
+  b19_prune=""
+  for _strict in $(printf '%s\n' "${img_env}" | sed -n 's/^B19_POSTURE_STRICT_PATHS=//p' | head -1); do b19_prune="${b19_prune} -path '${_strict}' -prune -o"; done
   if [ -n "${b19_home}" ] && [ -n "${b19_uid}" ]; then
     # --format docker: `buildah from` defaults to oci, whose container config
     # HAS no Healthcheck field — the parent's Docker HEALTHCHECK is dropped on
@@ -139,8 +142,8 @@ if [ "${M6E_BUILDAH_HEAL:-Y}" != "N" ] && [ "${buildah_layers}" = "true" ]; then
     # healthy). A docker-format container carries it through to the commit.
     heal_ctr="$(buildah from --format docker "${image}")"
     heal_out="$(buildah run --user 0 "${heal_ctr}" -- sh -c "
-        find '${b19_home}' -xdev -type d ! \( -uid ${b19_uid} -gid 0 \) -print -exec chown ${b19_uid}:0 {} + ;
-        find '${b19_home}' -xdev -type d ! -perm -g=rwx -print -exec chmod g+rwX {} +
+        find '${b19_home}' -xdev ${b19_prune} -type d ! \( -uid ${b19_uid} -gid 0 \) -print -exec chown ${b19_uid}:0 {} + ;
+        find '${b19_home}' -xdev ${b19_prune} -type d ! -perm -g=rwx -print -exec chmod g+rwX {} +
     ")" || { buildah rm "${heal_ctr}" >/dev/null; exit 1; }
     if [ -n "${heal_out}" ]; then
       image="$(buildah commit --format docker --rm "${heal_ctr}")"

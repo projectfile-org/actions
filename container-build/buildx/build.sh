@@ -76,6 +76,9 @@ if [ "${M6E_BUILDX_HEAL:-Y}" != "N" ]; then
     config_json="$(tar --extract --to-stdout --file "${ARTIFACT_NAME}.tar" "${config_path}")"
     heal_home="$(printf '%s' "${config_json}" | jq -r '(.config.Env // [])[]' | sed -n 's/^B19_HOME=//p')"
     heal_uid="$(printf '%s' "${config_json}" | jq -r '(.config.Env // [])[]' | sed -n 's/^B19_UID=//p')"
+    # Strict paths keep the modes their image set; the posture test exempts them too
+    heal_prune=""
+    for _strict in $(printf '%s' "${config_json}" | jq -r '(.config.Env // [])[]' | sed -n 's/^B19_POSTURE_STRICT_PATHS=//p'); do heal_prune="${heal_prune} -path '${_strict}' -prune -o"; done
     if [ -n "${heal_home}" ] && [ -n "${heal_uid}" ]; then
         load_out="$(docker load --input "${ARTIFACT_NAME}.tar")"
         heal_ref="$(printf '%s\n' "${load_out}" | sed -n 's/^Loaded image: //p; s/^Loaded image ID: //p' | tail -1)"
@@ -84,8 +87,8 @@ if [ "${M6E_BUILDX_HEAL:-Y}" != "N" ]; then
         docker build "${platform_args[@]+"${platform_args[@]}"}" --tag "${heal_ref}" - <<HEAL
 FROM ${heal_ref}
 USER root
-RUN find '${heal_home}' -xdev -type d ! \( -uid ${heal_uid} -gid 0 \) -exec chown ${heal_uid}:0 {} + ; \
-    find '${heal_home}' -xdev -type d ! -perm -g=rwx -exec chmod g+rwX {} +
+RUN find '${heal_home}' -xdev ${heal_prune} -type d ! \( -uid ${heal_uid} -gid 0 \) -exec chown ${heal_uid}:0 {} + ; \
+    find '${heal_home}' -xdev ${heal_prune} -type d ! -perm -g=rwx -exec chmod g+rwX {} +
 USER ${heal_uid}
 HEAL
         docker save --output "${ARTIFACT_NAME}.tar" "${heal_ref}"
