@@ -6,7 +6,7 @@
 # pages-deploy — publish a built static site directory to this repository’s GitHub Pages.
 name: pages-deploy
 description: Upload a static site directory as the Pages artifact and deploy it to GitHub Pages.
-# Step env: PAGES_PATH, the site directory (default dist/site). The job needs `pages: write` and `id-token: write`.
+# Step env: PAGES_PATH, site dir (default dist/site); PAGES_WAIT_TRIES (default 8). Needs `pages`+`id-token: write`.
 runs:
   using: composite
   steps:
@@ -15,8 +15,16 @@ runs:
     - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
       with:
         path: ${{ env.PAGES_SITE }}
+        name: github-pages-${{ github.run_attempt }}
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
+      run: bash "$GITHUB_ACTION_PATH/wait.sh"
     - id: deploy
       uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+      with:
+        artifact_name: github-pages-${{ github.run_attempt }}
     - shell: bash
       env:
         PAGES_URL: ${{ steps.deploy.outputs.page_url }}
