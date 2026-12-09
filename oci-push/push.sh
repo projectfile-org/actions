@@ -283,7 +283,7 @@ fi
 # re-encode defect shows on the first.
 # skopeo carries no version contract across runners — probe once, skip the flag where absent.
 _skopeo_force_compress=()
-skopeo copy --help 2>&1 | grep --quiet -- '--dest-force-compress-format' \
+grep --quiet -- '--dest-force-compress-format' <<<"$(skopeo copy --help 2>&1)" \
   && _skopeo_force_compress=(--dest-force-compress-format)
 
 verified=
